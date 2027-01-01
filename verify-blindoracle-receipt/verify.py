@@ -6,6 +6,7 @@ Two independent checks, both key-free:
   1. INTEGRITY — recompute SHA-256 over the delivered content and compare it to
      the `content_sha256` in the deliverable's `bo_trust` envelope. A mismatch
      means the bytes you are holding are not the bytes that were stamped.
+     A JSON deliverable is hashed by the envelope's `hash_spec` (see below).
   2. SETTLEMENT (optional) — if you have the payment transaction hash, confirm it
      on Base through the public JSON-RPC endpoint. No API key, no account.
 
@@ -34,6 +35,9 @@ from typing import Any, Dict, Optional, Tuple
 
 BASE_RPC = "https://mainnet.base.org"
 CONTENT_FIELDS = ("output", "content", "text", "result", "deliverable", "body")
+# The only keys a recipe may leave out of an object digest. A recipe naming any other
+# key is refused, so a file cannot pass by excluding its own contents.
+EXCLUDABLE_KEYS = {"bo_trust", "deliverable_type", "status", "generated_at"}
 
 
 def sha256_hex(text: str) -> str:
@@ -75,6 +79,35 @@ def find_content(obj: Any, field: Optional[str]) -> Tuple[Optional[str], str]:
                 if content is not None:
                     return content, f"{key}.{where}"
     return None, "not found"
+
+
+def content_by_spec(payload: Any, spec: Any) -> Tuple[Optional[str], str]:
+    """Rebuild the hashed text from `hash_spec`. Returns (content, description);
+    content is None when the recipe cannot be applied."""
+    deliverable = payload
+    if isinstance(payload, dict) and isinstance(payload.get("deliverable"), dict):
+        deliverable = payload["deliverable"]
+    if not isinstance(deliverable, dict) or not isinstance(spec, dict):
+        return None, "hash_spec given but there is no JSON deliverable"
+    if spec.get("hashed") == "field":
+        name = spec.get("field")
+        value = deliverable.get(name) if isinstance(name, str) else None
+        if not isinstance(value, str):
+            return None, f"hash_spec field {name!r} is not a string in the deliverable"
+        return value, f"deliverable.{name} (only this field is covered)"
+    if spec.get("hashed") != "object":
+        return None, f"unknown hash_spec kind {spec.get('hashed')!r}"
+    excluded = spec.get("excluded_keys") or []
+    separators = spec.get("separators")
+    if not isinstance(excluded, list) or any(k not in EXCLUDABLE_KEYS for k in excluded):
+        return None, f"hash_spec excludes keys this checker does not allow: {excluded!r}"
+    if separators not in (None, [",", ":"]):
+        return None, f"unknown hash_spec separators {separators!r}"
+    rest = {k: v for k, v in deliverable.items() if k not in excluded}
+    text = json.dumps(rest, sort_keys=True,
+                      separators=tuple(separators) if separators else None)
+    left_out = f" without {', '.join(excluded)}" if excluded else ""
+    return text, f"deliverable JSON{left_out}"
 
 
 def check_tx(tx_hash: str, timeout: int = 15) -> Dict[str, Any]:
@@ -124,6 +157,7 @@ def main(argv=None) -> int:
     content: Optional[str] = None
     source = "none"
     envelope: Dict[str, Any] = {}
+    unusable = ""
 
     if args.deliverable:
         try:
@@ -133,7 +167,17 @@ def main(argv=None) -> int:
             print(f"cannot read --deliverable: {exc}", file=sys.stderr)
             return 2
         envelope = find_envelope(payload) or {}
-        content, source = find_content(payload, args.content_field)
+        if args.content_field or args.content_file:
+            content, source = find_content(payload, args.content_field)
+        elif envelope.get("reproducible") is False:
+            unusable = ("the seller reports this digest cannot be reproduced from the "
+                        "deliverable — not verified")
+        elif "hash_spec" in envelope:
+            content, source = content_by_spec(payload, envelope["hash_spec"])
+            if content is None:
+                unusable = source
+        else:
+            content, source = find_content(payload, None)
 
     if args.content_file:
         try:
@@ -146,7 +190,10 @@ def main(argv=None) -> int:
 
     expected = args.expect_sha256 or envelope.get("content_sha256")
 
-    if content is None:
+    if unusable:
+        report["checks"]["integrity"] = {"ok": False, "reason": unusable}
+        failed = True
+    elif content is None:
         report["checks"]["integrity"] = {"ok": False, "reason": f"content not located ({source})"}
         failed = True
     elif not expected:
@@ -161,6 +208,8 @@ def main(argv=None) -> int:
             "expected": expected, "actual": actual,
             "bytes": len(content.encode("utf-8")),
         }
+        if envelope.get("digest_source"):
+            report["checks"]["integrity"]["digest_source"] = envelope["digest_source"]
         failed = failed or not ok
 
     if envelope:
@@ -196,6 +245,9 @@ def main(argv=None) -> int:
         if integrity.get("actual"):
             print(f"           expected {integrity['expected']}")
             print(f"           actual   {integrity['actual']}")
+    if integrity.get("digest_source") == "stored_copy":
+        print("                 note: digest computed from the seller's stored copy, "
+              "not stamped at delivery")
     provenance = report["provenance"]
     model_note = (f" ({provenance.get('ai_model')})"
                   if provenance["ai_generated"] == "yes" and provenance.get("ai_model") else "")
