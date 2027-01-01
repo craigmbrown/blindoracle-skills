@@ -40,6 +40,19 @@ The Base check uses the public RPC endpoint: no key, no plan, no account.
 The verifier prints "not recorded" for the absent case on purpose. Do not report
 it to a human as "no AI involved".
 
+## JSON deliverables
+
+A result from `/v1/services/result/<job>` carries a top-level `bo_trust` with
+`content_sha256`, `hash_recipe` and a machine-readable `hash_spec` (hash one string
+field, or the deliverable as sorted-key JSON). The verifier follows `hash_spec`; save
+the whole response and pass it to `--deliverable`.
+
+- `digest_source: stamped_at_delivery` — fixed when the job was delivered.
+- `digest_source: stored_copy` — computed from the seller's stored copy when you asked.
+  It shows your copy matches theirs, not that theirs is unchanged since delivery.
+- `reproducible: false` — the digest cannot be rebuilt from the deliverable. The check
+  fails as "not verified"; that is not evidence of tampering.
+
 ## If the content field is somewhere else
 
 The hash covers the SKU's returned content string. The verifier looks for
