@@ -1,7 +1,7 @@
 ---
 name: verify-blindoracle-receipt
 description: "Check that a report or result you were handed was not altered after it was made, with no API key and no account — recompute the SHA-256 over the bytes you received and compare it to the trust envelope, read the AI-provenance disclosure honestly, and confirm the payment transaction on Base through the public RPC. Use after buying any BlindOracle SKU, or when an agent is handed a BlindOracle deliverable by a third party and wants to check it was not altered. Keywords: verify, receipt, integrity, sha256, tamper, provenance, AI disclosure, settlement, Base, x402, trust envelope, key-free."
-allowed-tools: Bash, Read
+allowed-tools: Bash(python3 ${CLAUDE_SKILL_DIR}/verify.py *), Read
 ---
 
 # Verify a BlindOracle receipt

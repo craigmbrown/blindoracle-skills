@@ -1,7 +1,7 @@
 ---
 name: prove-a-delegation
 description: "Keep a record both sides can check when one AI agent hands a task to another: who asked for what, who took it on, what came back, and whether it matched. Records the handoff as a four-step BlindOracle proof-of-delegation chain (record, accept, deliver, close) that anyone can check, and explains what the chain does and does not prove."
-allowed-tools: Bash(curl -s https://api.craigmbrown.com/v1/delegations/*), WebFetch(domain:api.craigmbrown.com), WebFetch(domain:craigmbrown.com)
+allowed-tools: WebFetch(domain:api.craigmbrown.com), WebFetch(domain:craigmbrown.com)
 ---
 
 Use this skill when the user hands a task to another agent (or pays an outside API for one) and wants a record, which both sides and any third party can check, of who asked for what, who took it on, what was handed back, and whether the delivery matched.
