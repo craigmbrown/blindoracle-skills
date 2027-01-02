@@ -1,7 +1,7 @@
 ---
 name: pay-blindoracle-via-x402
 description: "Let an agent pay for one BlindOracle check on its own, per call, with no account and no API key, over the x402 HTTP payment protocol (EIP-3009 USDC on Base). Use when a buyer agent needs to autonomously purchase a BlindOracle service (agent trust checks, due diligence, audits, research, crypto analysis) — it handles the 402 challenge, signs a gasless USDC TransferWithAuthorization, resubmits with the X-PAYMENT header, and returns the deliverable + on-chain settlement proof. Keywords: x402, pay, buy, BlindOracle, USDC, Base, agent commerce, machine-to-machine payment."
-allowed-tools: Bash, Read, WebFetch
+allowed-tools: Bash(python3 ${CLAUDE_SKILL_DIR}/pay.py --dry-run *), WebFetch(domain:api.craigmbrown.com), WebFetch(domain:craigmbrown.com)
 ---
 
 # Pay BlindOracle via x402
@@ -43,8 +43,7 @@ protocol. Machine-to-machine, gasless (facilitator submits the tx), self-custodi
    `X-PAYMENT` header.
 4. The BlindOracle gateway forwards to the Coinbase CDP **facilitator** (verify +
    settle on Base, gasless for you), runs the SKU, and returns the **deliverable**
-   plus a settlement record. A bad signature is simply rejected by the
-   facilitator — **no fund risk**.
+   plus a settlement record.
 
 ## Install
 
@@ -57,12 +56,16 @@ pip install eth-account
 
 ```bash
 # print the HTTP 402 challenge only — no key needed, nothing is sent
-python3 pay.py --url https://api.craigmbrown.com/v1/reputation/blindoracle --dry-run
+python3 pay.py --dry-run --url https://api.craigmbrown.com/v1/reputation/blindoracle
 
 # sign + submit + settle on Base, return the deliverable + tx
-BUYER_PRIVATE_KEY=0x... python3 pay.py \
-  --url https://api.craigmbrown.com/v1/reputation/blindoracle
+# set BUYER_PRIVATE_KEY in your environment first, outside the chat
+python3 pay.py --url https://api.craigmbrown.com/v1/reputation/blindoracle --max-usd 0.05
 ```
+
+Show the user the price and get their yes before you run the paying command. In Claude Code
+only `pay.py --dry-run ...` is pre-approved (put `--dry-run` first); paying always prompts
+unless the user has allowed it.
 
 Wallet key is read from `BUYER_PRIVATE_KEY` only. **Never** hardcode a key; the
 skill reads it from the environment only, and never writes it to disk or logs.
@@ -75,9 +78,14 @@ skill reads it from the environment only, and never writes it to disk or logs.
 
 ## Safety notes
 
+- **Spending limit**: `pay.py` refuses to sign above `--max-usd`, $1.00 per call by default.
+  It limits each call, not the total, so keep only a small balance in the wallet.
+- **Fixed payee**: it only calls `https://api.craigmbrown.com`, and only signs USDC on Base to
+  `0x5E709929A4AB69eC3a8811d03417869059BC4EB9`. Anything else exits with code 3 and no signature.
+
 - **Self-custodial**: you sign; you never share the key. The facilitator settles.
 - **Gasless**: the facilitator submits the tx; you pay only the USDC amount.
-- **No fund risk on failure**: an invalid signature or a failed SKU = no settlement.
+- **A signature is a payment**: once signed and sent, the quoted amount can be collected.
 - x402 is mandatory for machine-to-machine BlindOracle calls. Human buyers should
   use the standard checkout link in the ecosystem directory instead.
 

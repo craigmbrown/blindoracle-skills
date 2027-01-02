@@ -59,6 +59,26 @@ npx skills add craigmbrown/blindoracle-skills --skill verify-blindoracle-receipt
 
 Or clone this repo and copy a skill directory into your agent's `.claude/skills/`.
 
+To install a version you have reviewed, pin the tag:
+
+```bash
+npx skills add craigmbrown/blindoracle-skills#v1.1.2
+```
+
+### What each skill is allowed to do without asking
+
+| Skill | Pre-approved | Runs code |
+|---|---|---|
+| `bo-catalog` | read three fixed BlindOracle pages; fetch pages on our two domains | no |
+| `bo-orchestrator` | read the catalog; fetch pages on our two domains | no |
+| `prove-a-delegation` | fetch pages on our two domains | no |
+| `verify-blindoracle-receipt` | run its own `verify.py`; read files | `verify.py`, standard library only |
+| `pay-blindoracle-via-x402` | show a price (`pay.py --dry-run`) | `pay.py`, needs `eth-account` and your wallet key |
+
+Everything else, including any payment, asks first under Claude Code's default permissions. No hooks, no
+background processes. `pay.py` refuses to sign for any other site or payment address, or above
+$1.00 per call unless you raise `--max-usd`.
+
 ## Interfaces
 
 | Interface | Endpoint |
